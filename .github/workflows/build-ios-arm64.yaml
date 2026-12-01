@@ -71,6 +71,7 @@ jobs:
           set -o pipefail
           cmake --preset ios-arm64 \
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET="$IOS_DEPLOYMENT_TARGET" \
             2>&1 | tee configure.log
 
       - name: Build (keep going past errors)
