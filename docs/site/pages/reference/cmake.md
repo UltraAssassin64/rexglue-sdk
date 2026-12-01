@@ -194,16 +194,18 @@ The `CMakeLists.txt` that `rexglue init` writes calls these functions. They are 
 ### `rexglue_project`
 
 ```
-rexglue_project(<name> [OUTPUT_DIR <folder>])
+rexglue_project(<name> [OUTPUT_DIR <folder>] [SKIP_CODEGEN])
 ```
 
 Connects a project to codegen. `<name>` is the project name, and the manifest must be `<name>_manifest.toml`. `OUTPUT_DIR` is the codegen output folder, relative to the project. It must be the `out_directory_path` of `[entrypoint]` in the manifest. `rexglue init` writes `generated/<name of the XEX>`, so a project made by `init` passes that folder. The default `generated` fits only a manifest that uses that folder. The project's `CMakeLists.txt` calls it after it finds the SDK.
+
+`SKIP_CODEGEN` uses committed generated output without adding a codegen build step. It requires a nonempty `GENERATED_SOURCES` list in `sources.cmake`, every listed source file, and the generated precompiled header. Use it when the original game executable is intentionally unavailable to the build; the caller is responsible for keeping generated output up to date.
 
 - Sets `REXGLUE_HOST_TARGET` to `PROJECT_NAME` unless the project set it before the call. It selects the executable that DLL modules build next to.
 - Declares the `REXGLUE_RECOMP_MAX_FILE_SIZE` cache variable and stops when it is not a byte count.
 - Calls `rexglue_recomp_options`, which sets `REXGLUE_RECOMP_OPTIONS` and `REXGLUE_RECOMP_OPTIMIZED`.
 - Includes `sources.cmake` from the output folder when codegen has written it. It then sets `REXGLUE_ENTRYPOINT_GENERATED_SOURCES`, `REXGLUE_ENTRYPOINT_PREFIX` and `REXGLUE_ENTRYPOINT_INCLUDE_DIR`, and puts the compiler options for the recompiled code on the generated sources.
-- Calls `rexglue_add_codegen` for `foobar_codegen`.
+- Calls `rexglue_add_codegen` for `foobar_codegen`, unless `SKIP_CODEGEN` is set.
 - Includes `dll_targets.cmake` when codegen has written it.
 
 `rexglue_project`, `rexglue_setup_host_library` and `rexglue_setup_target` are macros, so the variables above and the ones `sources.cmake` and `dll_targets.cmake` set stay visible to the project's `CMakeLists.txt`. `rexglue_apply_recomp_settings` is a function.
@@ -214,7 +216,7 @@ Connects a project to codegen. `<name>` is the project name, and the manifest mu
 rexglue_setup_host_library(<library>)
 ```
 
-Applies the SDK settings, the include paths and the codegen dependency to a library that compiles against the SDK, and links it to `rex::sdk`. The project's `CMakeLists.txt` calls it on `foobar_common`, the library that the generated `CMakeLists.txt` builds from your sources in `src`.
+Applies the SDK settings and include paths to a library that compiles against the SDK, links it to `rex::sdk`, and adds the codegen dependency unless `SKIP_CODEGEN` was set. The project's `CMakeLists.txt` calls it on `foobar_common`, the library that the generated `CMakeLists.txt` builds from your sources in `src`.
 
 `rex::sdk` is the one target a project links. It collects `rex::base`, `rex::ppc`, `rex::xenos`, `rex::kernel`, `rex::xam`, `rex::xbdm` and `rex::app`.
 

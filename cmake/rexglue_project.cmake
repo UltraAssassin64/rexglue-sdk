@@ -1,5 +1,5 @@
 # rexglue_project.cmake
-#   rexglue_project(<name> [OUTPUT_DIR <dir>]) - connects a project's build to codegen
+# rexglue_project(<name> [OUTPUT_DIR <dir>] [SKIP_CODEGEN]) - configures generated sources
 #   rexglue_setup_host_library(<library>) - SDK settings, includes and codegen dependency
 #   rexglue_setup_target(<target> [NO_COPY] [EXCLUDE <name>...]) - the project's host executable
 #   rexglue_apply_recomp_settings(<target> <pch>) - recompiler options for a generated library
@@ -23,20 +23,23 @@ function (_rexglue_require_project caller)
   endif ()
 endfunction ()
 
-# rexglue_project(<name> [OUTPUT_DIR <dir>])
+# rexglue_project(<name> [OUTPUT_DIR <dir>] [SKIP_CODEGEN])
 # Sets up a project: the REXGLUE_HOST_TARGET default, the REXGLUE_RECOMP_MAX_FILE_SIZE setting, the
-# recompiler options, the generated sources and the <name>_codegen target. <name> is the name of the
-# project's manifest, <name>_manifest.toml. OUTPUT_DIR is the codegen output folder, relative to the
-# current source folder, and defaults to generated. A macro, so that the variables below, and the
-# ones sources.cmake and dll_targets.cmake set, stay visible to the caller:
+# recompiler options, the generated sources and, unless SKIP_CODEGEN is set, the <name>_codegen
+# target. <name> is the name of the project's manifest, <name>_manifest.toml. OUTPUT_DIR is the
+# codegen output folder, relative to the current source folder, and defaults to generated.
+# SKIP_CODEGEN uses checked-in generated files without adding the game-dependent codegen build step.
+# A macro, so that the variables below, and
+# the ones sources.cmake and dll_targets.cmake set, stay visible to the caller:
 # REXGLUE_ENTRYPOINT_GENERATED_SOURCES, REXGLUE_ENTRYPOINT_PREFIX, REXGLUE_ENTRYPOINT_INCLUDE_DIR,
 # REXGLUE_RECOMP_OPTIONS and REXGLUE_RECOMP_OPTIMIZED.
 macro (rexglue_project name)
-  cmake_parse_arguments(_rexglue_project "" "OUTPUT_DIR" "" ${ARGN})
+  cmake_parse_arguments(_rexglue_project "SKIP_CODEGEN" "OUTPUT_DIR" "" ${ARGN})
   if (_rexglue_project_UNPARSED_ARGUMENTS OR _rexglue_project_KEYWORDS_MISSING_VALUES)
     message(
       FATAL_ERROR
-        "rexglue_project: expected rexglue_project(<name> [OUTPUT_DIR <dir>]), got extra or "
+        "rexglue_project: expected rexglue_project(<name> [OUTPUT_DIR <dir>] [SKIP_CODEGEN]), "
+        "got extra or "
         "incomplete arguments: ${_rexglue_project_UNPARSED_ARGUMENTS} "
         "${_rexglue_project_KEYWORDS_MISSING_VALUES}"
     )
@@ -79,6 +82,27 @@ macro (rexglue_project name)
   set(REXGLUE_ENTRYPOINT_GENERATED_SOURCES ${GENERATED_SOURCES})
   set(REXGLUE_ENTRYPOINT_PREFIX ${GENERATED_PREFIX})
   set(REXGLUE_ENTRYPOINT_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/${_rexglue_project_OUTPUT_DIR}")
+  set_property(GLOBAL PROPERTY REXGLUE_PROJECT_SKIP_CODEGEN "${_rexglue_project_SKIP_CODEGEN}")
+
+  if (_rexglue_project_SKIP_CODEGEN)
+    if (NOT REXGLUE_ENTRYPOINT_GENERATED_SOURCES)
+      message(FATAL_ERROR "rexglue_project(SKIP_CODEGEN) requires generated sources in "
+                          "${_rexglue_project_OUTPUT_DIR}/sources.cmake"
+      )
+    endif ()
+    foreach (_generated_source IN LISTS REXGLUE_ENTRYPOINT_GENERATED_SOURCES)
+      if (NOT EXISTS "${_generated_source}")
+        message(FATAL_ERROR "rexglue_project(SKIP_CODEGEN) is missing generated source "
+                            "'${_generated_source}'"
+        )
+      endif ()
+    endforeach ()
+    if (NOT EXISTS "${REXGLUE_ENTRYPOINT_INCLUDE_DIR}/${REXGLUE_ENTRYPOINT_PREFIX}_pch.h")
+      message(FATAL_ERROR "rexglue_project(SKIP_CODEGEN) is missing generated precompiled header "
+                          "'${REXGLUE_ENTRYPOINT_PREFIX}_pch.h'"
+      )
+    endif ()
+  endif ()
 
   # Carried on the sources so they hold for whichever target compiles them.
   set_source_files_properties(
@@ -90,18 +114,22 @@ macro (rexglue_project name)
   # regenerates the build files before anything compiles them. Listing the sources as outputs orders
   # any target that compiles them after codegen, including one a project assembles itself rather
   # than taking the library rexglue_setup_target() builds.
-  set(_rexglue_codegen_max_file_size)
-  if (REXGLUE_RECOMP_MAX_FILE_SIZE)
-    set(_rexglue_codegen_max_file_size MAX_FILE_SIZE "${REXGLUE_RECOMP_MAX_FILE_SIZE}")
+  if (NOT _rexglue_project_SKIP_CODEGEN)
+    set(_rexglue_codegen_max_file_size)
+    if (REXGLUE_RECOMP_MAX_FILE_SIZE)
+      set(_rexglue_codegen_max_file_size MAX_FILE_SIZE "${REXGLUE_RECOMP_MAX_FILE_SIZE}")
+    endif ()
+    rexglue_add_codegen(
+      ${name}_codegen
+      MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/${name}_manifest.toml"
+      OUTPUT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/${_rexglue_project_OUTPUT_DIR}"
+      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+      TOOL $<TARGET_FILE:rex::rexglue> ${_rexglue_codegen_max_file_size}
+      SOURCES ${REXGLUE_ENTRYPOINT_GENERATED_SOURCES}
+    )
+  else ()
+    message(STATUS "Using checked-in generated sources; ReXGlue codegen is disabled")
   endif ()
-  rexglue_add_codegen(
-    ${name}_codegen
-    MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/${name}_manifest.toml"
-    OUTPUT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/${_rexglue_project_OUTPUT_DIR}"
-    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-    TOOL $<TARGET_FILE:rex::rexglue> ${_rexglue_codegen_max_file_size}
-    SOURCES ${REXGLUE_ENTRYPOINT_GENERATED_SOURCES}
-  )
 
   # Include DLL module shared library targets if codegen has generated them
   if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_rexglue_project_OUTPUT_DIR}/dll_targets.cmake")
@@ -126,20 +154,25 @@ endfunction ()
 macro (rexglue_setup_host_library library_name)
   _rexglue_require_project(rexglue_setup_host_library)
   get_property(_rexglue_project_name GLOBAL PROPERTY REXGLUE_PROJECT_NAME)
+  get_property(_rexglue_skip_codegen GLOBAL PROPERTY REXGLUE_PROJECT_SKIP_CODEGEN)
   rexglue_apply_target_settings(${library_name})
   target_include_directories(
     ${library_name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/src
                             ${REXGLUE_ENTRYPOINT_INCLUDE_DIR}
   )
   target_link_libraries(${library_name} PRIVATE rex::sdk)
-  add_dependencies(${library_name} ${_rexglue_project_name}_codegen)
+  if (NOT _rexglue_skip_codegen)
+    add_dependencies(${library_name} ${_rexglue_project_name}_codegen)
+  endif ()
   unset(_rexglue_project_name)
+  unset(_rexglue_skip_codegen)
 endmacro ()
 
 # Configure a rexglue target with SDK libraries and platform settings.
 macro (rexglue_setup_target target_name)
   _rexglue_require_project(rexglue_setup_target)
   get_property(_rexglue_project_name GLOBAL PROPERTY REXGLUE_PROJECT_NAME)
+  get_property(_rexglue_skip_codegen GLOBAL PROPERTY REXGLUE_PROJECT_SKIP_CODEGEN)
   if (REXGLUE_ENTRYPOINT_GENERATED_SOURCES AND NOT TARGET ${_rexglue_project_name}_recompiled)
     add_library(${_rexglue_project_name}_recompiled OBJECT ${REXGLUE_ENTRYPOINT_GENERATED_SOURCES})
     target_include_directories(
@@ -156,13 +189,17 @@ macro (rexglue_setup_target target_name)
       ${_rexglue_project_name}_recompiled
       "${REXGLUE_ENTRYPOINT_INCLUDE_DIR}/${REXGLUE_ENTRYPOINT_PREFIX}_pch.h"
     )
-    add_dependencies(${_rexglue_project_name}_recompiled ${_rexglue_project_name}_codegen)
+    if (NOT _rexglue_skip_codegen)
+      add_dependencies(${_rexglue_project_name}_recompiled ${_rexglue_project_name}_codegen)
+    endif ()
   endif ()
   if (TARGET ${_rexglue_project_name}_recompiled)
     target_link_libraries(${target_name} PRIVATE ${_rexglue_project_name}_recompiled)
   endif ()
-  # The host depends on it too, so a tree that has never run codegen generates it.
-  add_dependencies(${target_name} ${_rexglue_project_name}_codegen)
+  # The host depends on codegen unless it is using committed generated sources.
+  if (NOT _rexglue_skip_codegen)
+    add_dependencies(${target_name} ${_rexglue_project_name}_codegen)
+  endif ()
   target_include_directories(
     ${target_name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/src
                            ${REXGLUE_ENTRYPOINT_INCLUDE_DIR}
@@ -175,4 +212,5 @@ macro (rexglue_setup_target target_name)
   endif ()
   rexglue_configure_target(${target_name} ${ARGN})
   unset(_rexglue_project_name)
+  unset(_rexglue_skip_codegen)
 endmacro ()
