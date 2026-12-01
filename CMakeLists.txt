@@ -1,7 +1,15 @@
 # ReXGlue SDK Recompilation Toolkit
 cmake_minimum_required(VERSION 3.25)
 
-if (APPLE)
+# CMAKE_SYSTEM_NAME is iOS only when it is given (preset or -D) for a cross build; APPLE and IOS
+# are not set until project().
+if (CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  set(REXGLUE_LANGUAGES C CXX OBJC OBJCXX)
+  set(CMAKE_OSX_DEPLOYMENT_TARGET
+      "16.0"
+      CACHE STRING "Minimum iOS version to build for"
+  )
+elseif (APPLE)
   set(REXGLUE_LANGUAGES C CXX OBJC OBJCXX)
   set(CMAKE_OSX_DEPLOYMENT_TARGET
       "13.3"
@@ -190,6 +198,12 @@ elseif (UNIX AND NOT APPLE)
     set(REX_PLATFORM "linux-arm64")
   else ()
     set(REX_PLATFORM "linux-${REX_TARGET_PROCESSOR}")
+  endif ()
+elseif (IOS)
+  if (REX_TARGET_PROCESSOR MATCHES "aarch64|ARM64|arm64")
+    set(REX_PLATFORM "ios-arm64")
+  else ()
+    message(FATAL_ERROR "Unsupported iOS architecture: ${REX_TARGET_PROCESSOR} (device arm64 only)")
   endif ()
 elseif (APPLE)
   if (REX_TARGET_PROCESSOR MATCHES "AMD64|x86_64")

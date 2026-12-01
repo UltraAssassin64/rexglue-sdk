@@ -504,7 +504,8 @@ function (_rexglue_stage_runtime_files target_name)
     _rexglue_stage_sdl(stage_commands ${target_name})
   endif ()
 
-  if (APPLE)
+  # iOS apps bundle their libraries in the app; there is no Vulkan loader or MoltenVK to stage.
+  if (APPLE AND NOT IOS)
     _rexglue_stage_macos_vulkan_runtime(stage_commands ${target_name})
   endif ()
 

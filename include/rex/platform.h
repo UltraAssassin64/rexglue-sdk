@@ -17,8 +17,19 @@
 #include <TargetConditionals.h>
 #endif
 
+/**
+ * REX_PLATFORM_MAC is set for every Apple (Darwin) target, macOS and iOS alike, because most code
+ * under it uses Darwin and POSIX APIs that both share. Code that only works on one of them checks
+ * REX_PLATFORM_MACOS (desktop: AppKit, MoltenVK staging, NSOpenPanel) or REX_PLATFORM_IOS (UIKit,
+ * the app sandbox, no fork/exec, no mach_vm.h).
+ */
 #if defined(TARGET_OS_MAC) && TARGET_OS_MAC
 #define REX_PLATFORM_MAC 1
+#if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
+#define REX_PLATFORM_IOS 1
+#else
+#define REX_PLATFORM_MACOS 1
+#endif
 #elif defined(WIN32) || defined(_WIN32)
 #define REX_PLATFORM_WIN32 1
 #elif defined(__ANDROID__)
@@ -37,6 +48,12 @@
  */
 #ifndef REX_PLATFORM_MAC
 #define REX_PLATFORM_MAC 0
+#endif
+#ifndef REX_PLATFORM_MACOS
+#define REX_PLATFORM_MACOS 0
+#endif
+#ifndef REX_PLATFORM_IOS
+#define REX_PLATFORM_IOS 0
 #endif
 #ifndef REX_PLATFORM_WIN32
 #define REX_PLATFORM_WIN32 0

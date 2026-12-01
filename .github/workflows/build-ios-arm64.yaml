@@ -1,0 +1,108 @@
+name: Build rexglue-sdk ios-arm64 (compile check)
+
+# Cross compiles the SDK for iPhone on a GitHub-hosted macOS runner. This fork is public and holds
+# no title code, so these runs are free. The build keeps going past errors so one run lists every
+# iOS porting problem; the job summary groups the errors by file.
+
+on:
+  push:
+    branches: [reXGlue-iOS, "ios/**"]
+    paths-ignore: ["docs/**", "**.md"]
+  workflow_dispatch:
+    inputs:
+      config:
+        description: "Debug | Release | RelWithDebInfo"
+        required: false
+        default: Debug
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      CONFIG: ${{ inputs.config || 'Debug' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Select Xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$xcode" ]; then echo "error: no Xcode 26+ on this runner" >&2; ls -d /Applications/Xcode*.app; exit 1; fi
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Install build tools
+        run: brew install cmake ninja
+
+      - name: Set up sccache
+        uses: hendrikmuhs/ccache-action@v1.2.24
+        with:
+          variant: sccache
+          key: ios-arm64-${{ env.CONFIG }}
+
+      - name: Configure
+        run: |
+          cmake --preset ios-arm64 \
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
+            2>&1 | tee configure.log
+
+      - name: Build (keep going past errors)
+        id: build
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cmake --build out/build/ios-arm64 --config "$CONFIG" --parallel -- -k 0 2>&1 | tee build.log
+
+      - name: Summarize errors
+        if: always()
+        run: |
+          {
+            echo "## iOS arm64 build: ${{ steps.build.outcome }}"
+            if [ -f build.log ]; then
+              n=$(grep -c ' error: ' build.log || true)
+              echo "Compiler errors: **${n}**"
+              echo
+              echo "### Errors per file"
+              echo '```'
+              grep -oE '^[^ :]+\.(c|cc|cpp|h|hpp|m|mm):[0-9]+:[0-9]+: error' build.log \
+                | sed -E 's/:[0-9]+:[0-9]+: error$//' | sed "s|$GITHUB_WORKSPACE/||" \
+                | sort | uniq -c | sort -rn | head -60
+              echo '```'
+              echo "### First distinct errors"
+              echo '```'
+              grep ' error: ' build.log | sed "s|$GITHUB_WORKSPACE/||" | sort -u | head -80
+              echo '```'
+              echo "### Linker / CMake errors"
+              echo '```'
+              grep -E 'ld: |Undefined symbols|CMake Error|FAILED: ' build.log | sort -u | head -40
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-arm64-logs
+          path: |
+            configure.log
+            build.log
+            out/build/ios-arm64/CMakeFiles/CMakeConfigureLog.yaml
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Fail if the build failed
+        if: steps.build.outcome != 'success'
+        run: exit 1
