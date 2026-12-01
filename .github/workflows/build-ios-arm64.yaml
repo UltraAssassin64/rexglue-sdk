@@ -13,7 +13,7 @@ on:
       runner:
         description: "GitHub-hosted macOS image (macos-15, macos-26, macos-26-intel)"
         required: false
-        default: macos-15
+        default: macos-26-intel
       config:
         description: "Debug | Release | RelWithDebInfo"
         required: false
@@ -28,9 +28,9 @@ concurrency:
 
 jobs:
   build:
-    # macos-26 arm64 capacity is scarce on the free tier (jobs were cancelled unqueued); macos-15
-    # images also carry Xcode 26.x. Override with the runner input when dispatching by hand.
-    runs-on: ${{ inputs.runner || 'macos-15' }}
+    # Free-tier Apple silicon images (macos-26, macos-15) were cancelled unqueued for capacity on
+    # 2026-12-01; the Intel image starts at once and cross compiles iOS arm64 just the same.
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 120
     env:
       CONFIG: ${{ inputs.config || 'Debug' }}
@@ -60,6 +60,7 @@ jobs:
 
       - name: Configure
         run: |
+          set -o pipefail
           cmake --preset ios-arm64 \
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
             2>&1 | tee configure.log

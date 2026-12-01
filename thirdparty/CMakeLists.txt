@@ -200,8 +200,9 @@ target_include_directories(
 # macOS draws through the loader and MoltenVK of the Vulkan SDK, which the install includes. No
 # other platform needs the SDK to build. macOS needs Vulkan 1.4 at run time, and 1.4.328 is the
 # first SDK with MoltenVK 1.4.0, the first MoltenVK that reports 1.4. The SDKs from 1.4.304 to
-# 1.4.313 include MoltenVK 1.2.11, and 1.4.321 includes 1.3.0.
-if (APPLE)
+# 1.4.313 include MoltenVK 1.2.11, and 1.4.321 includes 1.3.0. iOS draws through the native Metal
+# backend and does not stage the desktop Vulkan SDK, so it skips this.
+if (APPLE AND NOT IOS)
   find_package(Vulkan 1.4.328 REQUIRED COMPONENTS MoltenVK GLOBAL)
 endif ()
 
