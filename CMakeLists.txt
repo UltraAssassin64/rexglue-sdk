@@ -52,6 +52,13 @@ if (PROJECT_IS_TOP_LEVEL)
 endif ()
 set(CMAKE_FOLDER "sdk")
 
+# iOS makes every executable an app bundle by default. The SDK's executables (the rexglue CLI,
+# tests) are plain tools; a title app sets MACOSX_BUNDLE on its own target. This only applies in
+# the SDK's directory scope, not to a consumer project.
+if (IOS)
+  set(CMAKE_MACOSX_BUNDLE OFF)
+endif ()
+
 option(REXGLUE_BUILD_TESTS "Build unit tests" ${PROJECT_IS_TOP_LEVEL})
 option(REXGLUE_BUILD_PPC_TESTS "Build PPC instruction tests" OFF)
 option(REXGLUE_ENABLE_SANITIZERS "Enable UndefinedBehaviorSanitizer" OFF)
