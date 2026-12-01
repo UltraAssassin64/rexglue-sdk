@@ -10,6 +10,10 @@ on:
     paths-ignore: ["docs/**", "**.md"]
   workflow_dispatch:
     inputs:
+      runner:
+        description: "GitHub-hosted macOS image (macos-15, macos-26, macos-26-intel)"
+        required: false
+        default: macos-15
       config:
         description: "Debug | Release | RelWithDebInfo"
         required: false
@@ -24,7 +28,9 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26
+    # macos-26 arm64 capacity is scarce on the free tier (jobs were cancelled unqueued); macos-15
+    # images also carry Xcode 26.x. Override with the runner input when dispatching by hand.
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 120
     env:
       CONFIG: ${{ inputs.config || 'Debug' }}
