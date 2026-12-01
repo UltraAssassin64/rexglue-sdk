@@ -36,9 +36,7 @@
 #include <rex/platform.h>
 
 #if REX_PLATFORM_MAC
-#include <mach/mach.h>
-#include <mach/mach_vm.h>
-#include <mach/vm_region.h>
+#include "base/mach_vm_compat.h"
 #endif  // REX_PLATFORM_MAC
 
 #include "base/memory_posix.h"

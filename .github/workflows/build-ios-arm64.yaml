@@ -14,6 +14,10 @@ on:
         description: "GitHub-hosted macOS image (macos-15, macos-26, macos-26-intel)"
         required: false
         default: macos-26-intel
+      deployment_target:
+        description: "Minimum iOS version for this check"
+        required: false
+        default: "16.3"
       config:
         description: "Debug | Release | RelWithDebInfo"
         required: false
@@ -34,6 +38,10 @@ jobs:
     timeout-minutes: 120
     env:
       CONFIG: ${{ inputs.config || 'Debug' }}
+      # The preset says 16.0, but libc++'s floating-point std::to_chars (used by std::format) only
+      # exists from iOS 16.3, which fails ~1,100 SDK call sites. Checked at 16.3 until the project
+      # decides between raising the floor and shipping its own float formatting.
+      IOS_DEPLOYMENT_TARGET: ${{ inputs.deployment_target || '16.3' }}
     steps:
       - uses: actions/checkout@v7
         with:

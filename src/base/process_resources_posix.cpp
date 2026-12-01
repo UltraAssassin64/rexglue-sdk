@@ -23,9 +23,7 @@
 #include <sys/resource.h>
 
 #if defined(__APPLE__)
-#include <mach/mach.h>
-#include <mach/mach_vm.h>
-#include <mach/vm_region.h>
+#include "base/mach_vm_compat.h"
 #endif
 
 namespace rex::platform {
