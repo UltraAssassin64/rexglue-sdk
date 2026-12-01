@@ -44,7 +44,7 @@ foreach (_rexglue_module_file IN LISTS _rexglue_module_files)
   include("${_rexglue_module_file}")
 endforeach ()
 
-if (APPLE)
+if (APPLE AND NOT IOS)
   if (NOT TARGET rex::vulkan-loader)
     add_library(rex::vulkan-loader SHARED IMPORTED)
     set_target_properties(

@@ -201,7 +201,8 @@ if (REXGLUE_GPU_D3D12)
   install(FILES docs/licenses/dxbc/LICENSE DESTINATION ${_licenses}/dxbc)
   install(FILES docs/licenses/dxc/LICENSE.TXT DESTINATION ${_licenses}/dxc)
 endif ()
-if (APPLE)
+# The desktop Vulkan loader and MoltenVK ship with macOS installs only; iOS draws through Metal.
+if (APPLE AND NOT IOS)
   install(
     DIRECTORY docs/licenses/Vulkan-Loader/
     DESTINATION ${_licenses}/Vulkan-Loader
@@ -214,7 +215,7 @@ if (APPLE)
   )
 endif ()
 
-if (APPLE)
+if (APPLE AND NOT IOS)
   install(
     FILES "$<TARGET_FILE:Vulkan::Vulkan>"
     DESTINATION ${CMAKE_INSTALL_LIBDIR}
